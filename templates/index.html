@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modbus Master/Slave</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔌 Modbus Master/Slave Control</h1>
+            <div class="status-bar">
+                <div id="statusIndicator" class="status-indicator disconnected"></div>
+                <span id="statusText">Desconectado</span>
+                <span id="modeText"></span>
+            </div>
+        </header>
+
+        <nav class="tabs">
+            <button class="tab-btn active" onclick="showTab('master')">🔴 Master (Lector)</button>
+            <button class="tab-btn" onclick="showTab('slave')">🟢 Slave (Generador)</button>
+            <button class="tab-btn" onclick="showTab('panels')">📊 Paneles</button>
+        </nav>
+
+        <!-- ========== MASTER TAB ========== -->
+        <section id="master" class="tab-content active">
+            <div class="card">
+                <h2>Configuración Master</h2>
+                <form id="masterConfigForm">
+                    <div class="form-group">
+                        <label>Puerto Serial</label>
+                        <select id="masterPort">
+                            <option value="">-- Seleccionar puerto --</option>
+                        </select>
+                        <button type="button" onclick="loadPorts()">🔄 Refrescar Puertos</button>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Velocidad (bps)</label>
+                            <input type="number" id="masterBaudrate" value="9600" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label>Modo</label>
+                            <select id="masterMode">
+                                <option value="RTU">RTU</option>
+                                <option value="ASCII">ASCII</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Timeout (s)</label>
+                            <input type="number" id="masterTimeout" value="1.0" step="0.1" min="0.1">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Paridad</label>
+                            <select id="masterParity">
+                                <option value="N">Ninguna</option>
+                                <option value="E">Par</option>
+                                <option value="O">Impar</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Bits de Parada</label>
+                            <select id="masterStopbits">
+                                <option value="1">1</option>
+                                <option value="2">2</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Tamaño de Byte</label>
+                            <select id="masterBytesize">
+                                <option value="8" selected>8</option>
+                                <option value="7">7</option>
+                                <option value="6">6</option>
+                                <option value="5">5</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="button-group">
+                        <button type="button" onclick="masterConnect()" class="btn-primary">Conectar</button>
+                        <button type="button" onclick="masterDisconnect()" class="btn-danger">Desconectar</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Lectura de Datos</h2>
+                <form id="masterReadForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>ID Slave</label>
+                            <input type="number" id="readSlaveId" value="1" min="1" max="247">
+                        </div>
+                        <div class="form-group">
+                            <label>Tipo de Registro</label>
+                            <select id="readRegType">
+                                <option value="Coil">Bobina (01)</option>
+                                <option value="Discrete Input">Entrada Discreta (02)</option>
+                                <option value="Holding Register">Registro de Tenencia (03)</option>
+                                <option value="Input Register">Registro de Entrada (04)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Dirección</label>
+                            <input type="number" id="readAddress" value="0" min="0">
+                        </div>
+                        <div class="form-group">
+                            <label>Cantidad</label>
+                            <input type="number" id="readCount" value="1" min="1">
+                        </div>
+                    </div>
+                    <div class="button-group">
+                        <button type="button" onclick="masterRead()" class="btn-primary">Leer</button>
+                    </div>
+                </form>
+                <div id="readResult" class="result-box"></div>
+            </div>
+
+            <div class="card">
+                <h2>Escritura de Datos</h2>
+                <form id="masterWriteForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>ID Slave</label>
+                            <input type="number" id="writeSlaveId" value="1" min="1" max="247">
+                        </div>
+                        <div class="form-group">
+                            <label>Tipo de Registro</label>
+                            <select id="writeRegType" onchange="updateWriteValueInput()">
+                                <option value="Coil">Bobina (05)</option>
+                                <option value="Holding Register">Registro de Tenencia (06)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Dirección</label>
+                            <input type="number" id="writeAddress" value="0" min="0">
+                        </div>
+                        <div class="form-group">
+                            <label>Valor</label>
+                            <input type="text" id="writeValue" value="0">
+                        </div>
+                    </div>
+                    <div class="button-group">
+                        <button type="button" onclick="masterWrite()" class="btn-primary">Escribir</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Polling Automático</h2>
+                <div id="pollingConfig"></div>
+                <div class="button-group">
+                    <button type="button" onclick="addPollingConfig()" class="btn-primary">Agregar Lectura</button>
+                    <button type="button" onclick="startPolling()" class="btn-success">Iniciar Polling</button>
+                    <button type="button" onclick="stopPolling()" class="btn-danger">Detener Polling</button>
+                    <button type="button" onclick="clearReadings()" class="btn-warning">Limpiar Lecturas</button>
+                </div>
+                <div id="pollingInterval" class="form-group">
+                    <label>Intervalo (segundos):</label>
+                    <input type="number" id="pollingIntervalValue" value="1" min="0.1" step="0.1">
+                </div>
+                <div id="pollingReadings" class="result-box"></div>
+            </div>
+        </section>
+
+        <!-- ========== SLAVE TAB ========== -->
+        <section id="slave" class="tab-content">
+            <div class="card">
+                <h2>Configuración Slave</h2>
+                <form id="slaveConfigForm">
+                    <div class="form-group">
+                        <label>Puerto Serial</label>
+                        <select id="slavePort">
+                            <option value="">-- Seleccionar puerto --</option>
+                        </select>
+                        <button type="button" onclick="loadPorts()">🔄 Refrescar Puertos</button>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Velocidad (bps)</label>
+                            <input type="number" id="slaveBaudrate" value="9600" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label>ID Slave</label>
+                            <input type="number" id="slaveId" value="1" min="1" max="247">
+                        </div>
+                        <div class="form-group">
+                            <label>Modo</label>
+                            <select id="slaveMode">
+                                <option value="RTU">RTU</option>
+                                <option value="ASCII">ASCII</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Timeout (s)</label>
+                            <input type="number" id="slaveTimeout" value="1.0" step="0.1" min="0.1">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Paridad</label>
+                            <select id="slaveParity">
+                                <option value="N">Ninguna</option>
+                                <option value="E">Par</option>
+                                <option value="O">Impar</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Bits de Parada</label>
+                            <select id="slaveStopbits">
+                                <option value="1">1</option>
+                                <option value="2">2</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Tamaño de Byte</label>
+                            <select id="slaveBytesize">
+                                <option value="8" selected>8</option>
+                                <option value="7">7</option>
+                                <option value="6">6</option>
+                                <option value="5">5</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="button-group">
+                        <button type="button" onclick="slaveStart()" class="btn-primary">Iniciar Slave</button>
+                        <button type="button" onclick="slaveStop()" class="btn-danger">Detener Slave</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Registros Generados (Aleatorios)</h2>
+                <div class="form-group">
+                    <button type="button" onclick="refreshSlaveRegisters()" class="btn-primary">🔄 Refrescar</button>
+                </div>
+                <div id="slaveRegistersDisplay" class="result-box"></div>
+            </div>
+
+            <div class="card">
+                <h2>Modificar Registro Slave</h2>
+                <form id="slaveEditForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Tipo de Registro</label>
+                            <select id="editRegType">
+                                <option value="holding_register">Registro de Tenencia</option>
+                                <option value="input_register">Registro de Entrada</option>
+                                <option value="coil">Bobina</option>
+                                <option value="discrete_input">Entrada Discreta</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Dirección</label>
+                            <input type="number" id="editAddress" value="0" min="0">
+                        </div>
+                        <div class="form-group">
+                            <label>Nuevo Valor</label>
+                            <input type="text" id="editValue" value="0">
+                        </div>
+                    </div>
+                    <div class="button-group">
+                        <button type="button" onclick="setSalveRegister()" class="btn-primary">Establecer</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- ========== PANELS TAB ========== -->
+        <section id="panels" class="tab-content">
+            <div class="card">
+                <h2>Crear Nuevo Panel</h2>
+                <form id="createPanelForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Nombre del Panel</label>
+                            <input type="text" id="panelName" value="Panel 1">
+                        </div>
+                        <div class="form-group">
+                            <label>Modo</label>
+                            <select id="panelMode" onchange="updatePanelModeFields()">
+                                <option value="master">Master</option>
+                                <option value="slave">Slave</option>
+                            </select>
+                        </div>
+                        <div class="form-group" id="panelSlaveIdField">
+                            <label>ID Slave</label>
+                            <input type="number" id="panelSlaveId" value="1" min="1" max="247">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Tipo de Registro</label>
+                            <select id="panelRegType">
+                                <option value="Holding Register">Registro de Tenencia</option>
+                                <option value="Input Register">Registro de Entrada</option>
+                                <option value="Coil">Bobina</option>
+                                <option value="Discrete Input">Entrada Discreta</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Dirección Base</label>
+                            <input type="number" id="panelAddress" value="0" min="0">
+                        </div>
+                        <div class="form-group">
+                            <label>Cantidad de Registros</label>
+                            <input type="number" id="panelCount" value="1" min="1">
+                        </div>
+                        <div class="form-group">
+                            <label>Intervalo Actualización (ms)</label>
+                            <input type="number" id="panelRefreshInterval" value="1000" min="100" step="100">
+                        </div>
+                    </div>
+
+                    <div class="button-group">
+                        <button type="button" onclick="createPanel()" class="btn-primary">Crear Panel</button>
+                    </div>
+                </form>
+            </div>
+
+            <div id="panelsContainer"></div>
+        </section>
+    </div>
+
+    <footer>
+        <p>Modbus Master/Slave v1.0 | Puerto: 5000</p>
+    </footer>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
