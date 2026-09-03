@@ -3,6 +3,7 @@ Aplicación Flask para Modbus Master/Slave
 """
 from flask import Flask, render_template, request, jsonify
 from modbus_handler import ModbusHandler
+from plc_sim import plc_sim
 import json
 import os
 from datetime import datetime
@@ -497,7 +498,61 @@ def update_panel(panel_id):
         }), 500
 
 
+# ========== SIMULADOR DE PLC LOGO! 9 (MAPA B, Modbus TCP :502) ==========
+# Ver ORCHESTRATION/REGISTER_MAP.md y modbusMaster/PLC_SIM.md.
+# La web Flask sigue en :5000; el simulador expone su servidor Modbus TCP aparte.
+
+@app.route('/api/plcsim/status', methods=['GET'])
+def plcsim_status():
+    return jsonify({'success': True, 'status': plc_sim.get_status()})
+
+
+@app.route('/api/plcsim/config', methods=['GET'])
+def plcsim_get_config():
+    return jsonify({'success': True, 'config': plc_sim.get_config()})
+
+
+@app.route('/api/plcsim/config', methods=['POST'])
+def plcsim_set_config():
+    try:
+        res = plc_sim.update_config(request.json or {})
+        return jsonify({'success': True, **res, 'config': plc_sim.get_config()})
+    except Exception as e:
+        logger.error(f"plcsim_set_config: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/plcsim/start', methods=['POST'])
+def plcsim_start():
+    res = plc_sim.start()
+    return jsonify({'success': res['ok'], 'message': res['message']}), \
+        (200 if res['ok'] else 500)
+
+
+@app.route('/api/plcsim/stop', methods=['POST'])
+def plcsim_stop():
+    res = plc_sim.stop()
+    return jsonify({'success': res['ok'], 'message': res['message']})
+
+
+@app.route('/api/plcsim/command', methods=['POST'])
+def plcsim_command():
+    """Comandos de la web hacia el Mapa B: silence / siren_auto / siren_manual /
+    reset_day / reset_month / apply_scale (payload: {station, action, value})."""
+    try:
+        d = request.json or {}
+        res = plc_sim.ui_command(int(d.get('station', 0)),
+                                 d.get('action', ''), d.get('value'))
+        return jsonify({'success': res['ok'], 'message': res.get('message', '')}), \
+            (200 if res['ok'] else 400)
+    except Exception as e:
+        logger.error(f"plcsim_command: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 if __name__ == '__main__':
     logger.info("Iniciando aplicación Modbus Master/Slave...")
     logger.info("Abre el navegador en: http://localhost:5000")
+    if plc_sim.get_config().get('autostart'):
+        logger.info("PLC-SIM autostart: %s", plc_sim.start())
     app.run(host='0.0.0.0', port=5000, debug=False)

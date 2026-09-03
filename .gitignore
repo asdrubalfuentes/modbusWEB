@@ -8,3 +8,6 @@ env/
 .vscode/
 .pytest_cache/
 *.log
+
+# simulador de PLC (config local)
+plc_sim_config.json

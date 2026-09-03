@@ -2,6 +2,14 @@
 
 Aplicación web para controlador Modbus RTU/ASCII con modos Master (lector) y Slave (generador de datos).
 
+> **PLC-SIM (LOGO! 9).** Además de Master/Slave/Paneles, la pestaña
+> **🏭 PLC-SIM (LOGO! 9)** simula el PLC de la orquestación Aysafi: expone el
+> **Mapa B** por Modbus TCP (para el HMI y el SCADA) y sondea el **Mapa A** de la
+> pasarela LoRa (`nodeIO_master`). La web sigue en `:5000`; el simulador levanta
+> su propio servidor Modbus TCP (`:502` por defecto). Detalle en
+> [`PLC_SIM.md`](PLC_SIM.md) y contrato en
+> [`../ORCHESTRATION/REGISTER_MAP.md`](../ORCHESTRATION/REGISTER_MAP.md).
+
 ## 🚀 Características
 
 ### Modo Master (🔴 Lector)

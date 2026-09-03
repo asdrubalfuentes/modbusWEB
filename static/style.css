@@ -462,3 +462,16 @@ footer {
     border-left-color: #667eea;
     color: #01579b;
 }
+
+/* ---- PLC-SIM ---- */
+.ps-alarm {
+    display: inline-block;
+    background: #ffe0e0;
+    color: #b00020;
+    border: 1px solid #f3b0b0;
+    border-radius: 4px;
+    padding: 1px 7px;
+    margin: 2px 3px 2px 0;
+    font-size: 0.85em;
+}
+#plcsim .data-table small { color: #999; font-weight: normal; }

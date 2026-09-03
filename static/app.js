@@ -37,6 +37,11 @@ function showTab(tabName) {
     if (tabName === 'panels') {
         refreshPanels();
     }
+    if (tabName === 'plcsim') {
+        plcsimEnter();
+    } else {
+        plcsimLeave();
+    }
 }
 
 function showAlert(message, type = 'info') {
@@ -597,7 +602,7 @@ function updatePanelData(panel) {
 
 function deletePanelItem(panelId) {
     if (!confirm('¿Eliminar este panel?')) return;
-    
+
     fetch('/api/panels/' + panelId, { method: 'DELETE' })
         .then(r => r.json())
         .then(data => {
@@ -611,4 +616,204 @@ function deletePanelItem(panelId) {
             }
         })
         .catch(err => showAlert('Error: ' + err, 'error'));
+}
+
+// ========== PLC-SIM (LOGO! 9) ==========
+
+let plcsimTimer = null;
+let plcsimCfg = null;
+
+function plcsimEnter() {
+    fetch('/api/plcsim/config')
+        .then(r => r.json())
+        .then(data => {
+            if (!data.success) return;
+            plcsimCfg = data.config;
+            const s = plcsimCfg.server, g = plcsimCfg.gateway;
+            setVal('psSrvHost', s.host); setVal('psSrvPort', s.port); setVal('psSrvUnit', s.unit_id);
+            setVal('psGwHost', g.host); setVal('psGwPort', g.port); setVal('psGwUnit', g.unit_id);
+            setVal('psGwPoll', g.poll_ms); setVal('psGwTimeout', g.timeout_s);
+            renderScaleForms();
+        });
+    plcsimRefresh();
+    if (plcsimTimer) clearInterval(plcsimTimer);
+    plcsimTimer = setInterval(plcsimRefresh, 1000);
+}
+
+function plcsimLeave() {
+    if (plcsimTimer) { clearInterval(plcsimTimer); plcsimTimer = null; }
+}
+
+function setVal(id, v) { const el = document.getElementById(id); if (el) el.value = v; }
+
+function plcsimStart() {
+    fetch('/api/plcsim/start', { method: 'POST' })
+        .then(r => r.json())
+        .then(d => { showAlert(d.message || d.error, d.success ? 'success' : 'error'); plcsimRefresh(); });
+}
+
+function plcsimStop() {
+    fetch('/api/plcsim/stop', { method: 'POST' })
+        .then(r => r.json())
+        .then(d => { showAlert(d.message, 'success'); plcsimRefresh(); });
+}
+
+function plcsimSaveConfig() {
+    const patch = {
+        server: {
+            host: document.getElementById('psSrvHost').value,
+            port: parseInt(document.getElementById('psSrvPort').value),
+            unit_id: parseInt(document.getElementById('psSrvUnit').value)
+        },
+        gateway: {
+            host: document.getElementById('psGwHost').value,
+            port: parseInt(document.getElementById('psGwPort').value),
+            unit_id: parseInt(document.getElementById('psGwUnit').value),
+            poll_ms: parseInt(document.getElementById('psGwPoll').value),
+            timeout_s: parseFloat(document.getElementById('psGwTimeout').value)
+        }
+    };
+    fetch('/api/plcsim/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch)
+    })
+    .then(r => r.json())
+    .then(d => {
+        if (!d.success) { showAlert(d.error || 'error', 'error'); return; }
+        plcsimCfg = d.config;
+        showAlert(d.restart_required
+            ? 'Guardado. Reinicia el simulador para aplicar host/puerto del servidor.'
+            : 'Configuración guardada', d.restart_required ? 'warning' : 'success');
+    });
+}
+
+function plcsimCmd(station, action, value) {
+    fetch('/api/plcsim/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ station, action, value })
+    })
+    .then(r => r.json())
+    .then(d => showAlert(d.message || d.error, d.success ? 'success' : 'error'));
+}
+
+function plcsimRefresh() {
+    fetch('/api/plcsim/status')
+        .then(r => r.json())
+        .then(data => {
+            if (!data.success) return;
+            const st = data.status;
+            const line = document.getElementById('plcsimStatusLine');
+            if (st.server_error) {
+                line.className = 'result-box error';
+                line.textContent = 'ERROR: ' + st.server_error;
+            } else if (st.running) {
+                line.className = 'result-box success';
+                line.textContent =
+                    `Corriendo · servidor ${st.server_listen} · gateway ${st.gateway_target} `
+                    + `[${st.gateway_connected ? 'conectado' : 'sin conexión'}] · `
+                    + `heartbeat ${st.heartbeat} · uptime ${st.uptime_s}s · origen SIM (IR2007=0)`;
+            } else {
+                line.className = 'result-box';
+                line.textContent = 'Detenido';
+            }
+            renderPlcsimStations(st.stations || []);
+        })
+        .catch(() => {});
+}
+
+function renderPlcsimStations(stations) {
+    const box = document.getElementById('plcsimStations');
+    if (!stations.length) { box.innerHTML = ''; return; }
+    box.innerHTML = stations.map((s, i) => {
+        const alarms = s.alarms_text.length
+            ? s.alarms_text.map(a => `<span class="ps-alarm">${a}</span>`).join(' ')
+            : '<span style="color:#2e7d32;">sin alarmas</span>';
+        return `
+        <div class="card">
+            <h3>${s.name} <span style="font-size:0.7em;color:#999;">nodo LoRa slot ${s.node_slot}</span></h3>
+            <table class="data-table">
+                <tr><th>Nivel</th><th>Caudal</th><th>Acum. día</th><th>Acum. mes</th>
+                    <th>Enlace</th><th>RSSI</th><th>Edad</th><th>Err lect.</th></tr>
+                <tr>
+                    <td>${(s.level_x100/100).toFixed(2)} <small>(crudo ${s.level_raw})</small></td>
+                    <td>${(s.flow_x100/100).toFixed(2)} <small>(crudo ${s.flow_raw})</small></td>
+                    <td>${s.day_m3.toFixed(3)} m³</td>
+                    <td>${s.month_m3.toFixed(3)} m³</td>
+                    <td>${s.link ? '🟢' : '🔴'}</td>
+                    <td>${s.rssi} dBm</td>
+                    <td>${s.age_s} s</td>
+                    <td>${s.read_errors}</td>
+                </tr>
+            </table>
+            <div style="margin:8px 0;">Alarmas (hb+9): ${alarms}</div>
+            <div style="margin:8px 0;">Sirena:
+                <strong>${s.siren_on ? 'ACTIVA' : 'apagada'}</strong>
+                · modo ${s.siren_auto ? 'AUTO' : 'MANUAL'}
+                ${s.silenced ? '· <em>silenciada</em>' : ''}
+            </div>
+            <div class="button-group">
+                <button type="button" class="btn-warning" onclick="plcsimCmd(${i},'silence',true)">Silenciar</button>
+                <button type="button" class="btn-primary" onclick="plcsimCmd(${i},'siren_auto',${s.siren_auto ? 'false' : 'true'})">
+                    ${s.siren_auto ? 'Pasar a MANUAL' : 'Pasar a AUTO'}</button>
+                <button type="button" class="btn-primary" onclick="plcsimCmd(${i},'siren_manual',true)">Sirena ON (manual)</button>
+                <button type="button" class="btn-danger" onclick="plcsimCmd(${i},'siren_manual',false)">Sirena OFF (manual)</button>
+                <button type="button" class="btn-warning" onclick="plcsimCmd(${i},'reset_day',true)">Reset acum. día</button>
+                <button type="button" class="btn-warning" onclick="plcsimCmd(${i},'reset_month',true)">Reset acum. mes</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+function renderScaleForms() {
+    const box = document.getElementById('plcsimScaleForms');
+    if (!plcsimCfg || !plcsimCfg.stations) { box.innerHTML = ''; return; }
+    const units = {
+        level: ['%', 'm', 'cm', 'mca'],
+        flow: ['L/s', 'm³/h', 'L/min', 'GPM']
+    };
+    box.innerHTML = plcsimCfg.stations.map((stn, i) => {
+        const row = (v, key, sc) => `
+            <div class="form-row">
+                <div class="form-group"><label>${v} raw_min</label>
+                    <input type="number" id="ps_${i}_${key}_rmin" value="${sc.raw_min}"></div>
+                <div class="form-group"><label>${v} raw_max</label>
+                    <input type="number" id="ps_${i}_${key}_rmax" value="${sc.raw_max}"></div>
+                <div class="form-group"><label>${v} eng_min ×100</label>
+                    <input type="number" id="ps_${i}_${key}_emin" value="${sc.eng_min}"></div>
+                <div class="form-group"><label>${v} eng_max ×100</label>
+                    <input type="number" id="ps_${i}_${key}_emax" value="${sc.eng_max}"></div>
+                <div class="form-group"><label>${v} unidad</label>
+                    <select id="ps_${i}_${key}_unit">${units[key].map((u, ui) =>
+                        `<option value="${ui}" ${ui === (sc.unit || 0) ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+                <div class="form-group"><label>${v} filtro</label>
+                    <input type="number" id="ps_${i}_${key}_filt" value="${sc.filter || 0}" min="0" max="100"></div>
+            </div>`;
+        return `
+        <div class="card" style="margin-bottom:10px;">
+            <h3>${stn.name}</h3>
+            ${row('Nivel', 'level', stn.scale.level)}
+            ${row('Caudal', 'flow', stn.scale.flow)}
+            <div class="button-group">
+                <button type="button" class="btn-primary" onclick="plcsimApplyScale(${i})">Aplicar escala (cb+8)</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+function plcsimApplyScale(i) {
+    const g = (k) => document.getElementById('ps_' + i + '_' + k);
+    const pick = (key) => ({
+        raw_min: parseInt(g(key + '_rmin').value),
+        raw_max: parseInt(g(key + '_rmax').value),
+        eng_min: parseInt(g(key + '_emin').value),
+        eng_max: parseInt(g(key + '_emax').value),
+        unit: parseInt(g(key + '_unit').value),
+        filter: parseInt(g(key + '_filt').value)
+    });
+    plcsimCmd(i, 'apply_scale', { level: pick('level'), flow: pick('flow') });
+    setTimeout(() => fetch('/api/plcsim/config').then(r => r.json()).then(d => {
+        if (d.success) { plcsimCfg = d.config; renderScaleForms(); }
+    }), 1200);
 }

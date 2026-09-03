@@ -21,6 +21,7 @@
             <button class="tab-btn active" onclick="showTab('master')">🔴 Master (Lector)</button>
             <button class="tab-btn" onclick="showTab('slave')">🟢 Slave (Generador)</button>
             <button class="tab-btn" onclick="showTab('panels')">📊 Paneles</button>
+            <button class="tab-btn" onclick="showTab('plcsim')">🏭 PLC-SIM (LOGO! 9)</button>
         </nav>
 
         <!-- ========== MASTER TAB ========== -->
@@ -328,6 +329,83 @@
             </div>
 
             <div id="panelsContainer"></div>
+        </section>
+
+        <!-- ========== PLC-SIM TAB ========== -->
+        <section id="plcsim" class="tab-content">
+            <div class="card">
+                <h2>Simulador de PLC LOGO! 9 &mdash; Mapa B (contrato v1)</h2>
+                <p style="color:#666;font-size:0.9em;margin-bottom:10px;">
+                    Expone el <strong>Mapa B</strong> por Modbus TCP para el HMI y el SCADA, y
+                    sondea el <strong>Mapa A</strong> de la pasarela LoRa (nodeIO_master).
+                    La web sigue en :5000; el servidor Modbus del simulador va aparte.
+                    Al programar el LOGO! real, HMI y SCADA solo repuntan la IP.
+                </p>
+                <div id="plcsimStatusLine" class="result-box">Detenido</div>
+                <div class="button-group">
+                    <button type="button" onclick="plcsimStart()" class="btn-success">Iniciar simulador</button>
+                    <button type="button" onclick="plcsimStop()" class="btn-danger">Detener</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Servidor Modbus TCP (Mapa B)</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Escuchar en (host)</label>
+                        <input type="text" id="psSrvHost" value="0.0.0.0">
+                    </div>
+                    <div class="form-group">
+                        <label>Puerto</label>
+                        <input type="number" id="psSrvPort" value="502" min="1" max="65535">
+                    </div>
+                    <div class="form-group">
+                        <label>Unit ID</label>
+                        <input type="number" id="psSrvUnit" value="1" min="1" max="255">
+                    </div>
+                </div>
+                <p style="color:#b26a00;font-size:0.85em;">El puerto 502 suele requerir admin/root. Si falla, usa p.ej. 1502.</p>
+            </div>
+
+            <div class="card">
+                <h2>Cliente &rarr; Pasarela LoRa (Mapa A)</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Gateway host</label>
+                        <input type="text" id="psGwHost" value="192.168.4.1">
+                    </div>
+                    <div class="form-group">
+                        <label>Puerto</label>
+                        <input type="number" id="psGwPort" value="502" min="1" max="65535">
+                    </div>
+                    <div class="form-group">
+                        <label>Unit ID</label>
+                        <input type="number" id="psGwUnit" value="1" min="1" max="255">
+                    </div>
+                    <div class="form-group">
+                        <label>Sondeo (ms)</label>
+                        <input type="number" id="psGwPoll" value="1000" min="100" step="50">
+                    </div>
+                    <div class="form-group">
+                        <label>Timeout (s)</label>
+                        <input type="number" id="psGwTimeout" value="1.0" min="0.2" step="0.1">
+                    </div>
+                </div>
+                <div class="button-group">
+                    <button type="button" onclick="plcsimSaveConfig()" class="btn-primary">Guardar configuraci&oacute;n</button>
+                </div>
+            </div>
+
+            <div id="plcsimStations"></div>
+
+            <div class="card">
+                <h2>Escalado por estaci&oacute;n (crudo &rarr; ingenier&iacute;a)</h2>
+                <p style="color:#666;font-size:0.85em;">
+                    Equivale a lo que har&aacute; la p&aacute;gina de rangos del HMI: escribe
+                    hb+20..31 del Mapa B y pulsa el coil "aplicar" (cb+8).
+                </p>
+                <div id="plcsimScaleForms"></div>
+            </div>
         </section>
     </div>
 
