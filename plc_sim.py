@@ -303,6 +303,7 @@ class PlcSimulator:
         self._server: ModbusTcpServer | None = None
         self._context: ModbusServerContext | None = None
         self._client = None
+        self._client_key = None
         self._next_connect = 0.0
         self._st: list[_StationState] = []
         self._stamp: list[int] = []
@@ -327,21 +328,18 @@ class PlcSimulator:
     def update_config(self, patch: dict) -> dict:
         """Fusiona un patch parcial. Devuelve {restart_required: bool}."""
         with self._lock:
-            restart_keys_before = json.dumps(
-                [self._cfg["server"], self._cfg["gateway"]["host"],
-                 self._cfg["gateway"]["port"]], sort_keys=True)
+            # Solo el host/puerto del SERVIDOR exige reinicio; el gateway y el
+            # resto se aplican en caliente (_ensure_client recrea el cliente).
+            before = json.dumps(self._cfg["server"], sort_keys=True)
             _deep_merge(self._cfg, patch)
             if isinstance(self._cfg.get("stations"), list):
                 self._cfg["num_stations"] = len(self._cfg["stations"])
             save_config(self._cfg)
-            restart_keys_after = json.dumps(
-                [self._cfg["server"], self._cfg["gateway"]["host"],
-                 self._cfg["gateway"]["port"]], sort_keys=True)
+            after = json.dumps(self._cfg["server"], sort_keys=True)
         # que el motor reescriba el bloque de escalado en el Mapa B
         for s in self._st:
             s.republish_scale = True
-        return {"restart_required": restart_keys_before != restart_keys_after
-                and self._status["running"]}
+        return {"restart_required": before != after and self._status["running"]}
 
     def get_status(self) -> dict:
         with self._lock:
@@ -579,10 +577,19 @@ class PlcSimulator:
         gw = cfg["gateway"]
         if AsyncModbusTcpClient is None:
             return
+        want = (gw["host"], int(gw["port"]), float(gw["timeout_s"]))
+        if self._client is not None and self._client_key != want:
+            try:
+                self._client.close()
+            except Exception:
+                pass
+            self._client = None
         if self._client is None:
             self._client = AsyncModbusTcpClient(
-                gw["host"], port=int(gw["port"]), timeout=float(gw["timeout_s"]),
+                want[0], port=want[1], timeout=want[2],
                 reconnect_delay=0, reconnect_delay_max=0, retries=0)
+            self._client_key = want
+            self._next_connect = 0.0
         if self._client.connected:
             return
         if time.monotonic() < self._next_connect:
