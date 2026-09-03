@@ -440,6 +440,20 @@ class PlcSimulator:
             self._loop.close()
             self._loop = None
 
+    async def _serve_forever(self):
+        """Envuelve serve_forever(): un fallo de bind deja de ser silencioso."""
+        try:
+            await self._server.serve_forever()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.error("servidor Modbus caido: %s", exc)
+            with self._lock:
+                self._status["server_error"] = f"servidor caido: {exc}"
+                self._status["running"] = False
+            if self._stop_evt:
+                self._stop_evt.set()
+
     async def _main(self):
         cfg = self.get_config()
         self._stop_evt = asyncio.Event()
@@ -448,16 +462,26 @@ class PlcSimulator:
         self._st = [_StationState() for _ in range(cfg["num_stations"])]
 
         srv_cfg = cfg["server"]
+        hint = ("Usa host 0.0.0.0 (todas las interfaces de este PC). El puerto 502 "
+                "en Windows necesita admin; si no, usa 1502.")
         try:
             self._server = ModbusTcpServer(
                 self._context,
                 address=(srv_cfg["host"], int(srv_cfg["port"])),
                 ignore_missing_slaves=True,
             )
-            server_task = asyncio.create_task(self._server.serve_forever())
         except OSError as exc:
-            msg = (f"no se pudo abrir {srv_cfg['host']}:{srv_cfg['port']} ({exc}). "
-                   f"El puerto 502 suele requerir admin/root; prueba otro puerto.")
+            msg = f"no se pudo crear el servidor en {srv_cfg['host']}:{srv_cfg['port']} ({exc}). {hint}"
+            logger.error(msg)
+            with self._lock:
+                self._status["server_error"] = msg
+            return
+
+        server_task = asyncio.create_task(self._serve_forever())
+        await asyncio.sleep(0.5)                    # deja que el bind falle si va a fallar
+        if server_task.done():
+            exc = server_task.exception()
+            msg = f"no se pudo escuchar en {srv_cfg['host']}:{srv_cfg['port']} ({exc}). {hint}"
             logger.error(msg)
             with self._lock:
                 self._status["server_error"] = msg
