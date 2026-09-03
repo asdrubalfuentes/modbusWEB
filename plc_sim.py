@@ -1,7 +1,7 @@
 """
 plc_sim.py - Simulador del PLC LOGO! 9 para la orquestacion Aysafi.
 
-Implementa el MAPA B del contrato ORCHESTRATION/REGISTER_MAP.md (CONTRACT_VERSION 1):
+Implementa el MAPA B del contrato ORCHESTRATION/REGISTER_MAP.md (CONTRACT_VERSION 2):
 
   * SERVIDOR Modbus TCP (por defecto 0.0.0.0:502, Unit ID 1) que consumen el HMI
     (miHMI) y el SCADA remoto.
@@ -45,7 +45,7 @@ logger = logging.getLogger("plc_sim")
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(HERE, "plc_sim_config.json")
 
-CONTRACT_VERSION = 1
+CONTRACT_VERSION = 2
 LOGIC_VERSION = 1
 MAPB_MARK = 0x0B01
 MAPA_MARK = 0x0203
@@ -96,17 +96,17 @@ CO_RESET_MONTH  = 4      # pulso, protegido por CO_ARM_RESET
 CO_APPLY_SCALE  = 8      # pulso
 CO_ARM_RESET    = 9
 
-# bloque global - input registers (contrato Seccion 4.5)
-IR_G_MARK        = 2000
-IR_G_NSTATIONS   = 2001
-IR_G_ONLINE_BITS = 2002
-IR_G_ALARM_OR    = 2003
-IR_G_HEARTBEAT   = 2004
-IR_G_UPTIME_LO   = 2005
-IR_G_UPTIME_HI   = 2006
-IR_G_ORIGIN      = 2007
-IR_G_LOGIC_VER   = 2008
-IR_G_CONTRACT    = 2009
+# bloque global - Holding Registers (contrato Seccion 4.5, v2: antes en IR 2000)
+G_MARK        = 96
+G_NSTATIONS   = 97
+G_ONLINE_BITS = 98
+G_ALARM_OR    = 99
+G_HEARTBEAT   = 100
+G_UPTIME_LO   = 101   # palabra alta (W0)
+G_UPTIME_HI   = 102   # palabra baja (W1)
+G_ORIGIN      = 103
+G_LOGIC_VER   = 104
+G_CONTRACT    = 105
 
 # ----------------------------------------------------------------------------
 # Offsets del MAPA A (contrato Seccion 3). Bloque por nodo i, base i*16.
@@ -525,23 +525,22 @@ class PlcSimulator:
     # ----- contexto Modbus (Mapa B) ----------------------------------
     def _build_context(self, cfg: dict):
         n = cfg["num_stations"]
-        hr_size = max(256, n * HR_STRIDE + 8)
+        hr_size = max(256, n * HR_STRIDE + 8, G_CONTRACT + 8)  # cubre estaciones + global
         di_size = max(64, n * DI_STRIDE + 8)
         co_size = max(64, n * CO_STRIDE + 8)
-        ir_size = IR_G_CONTRACT + 8            # cubre 2000..2016
         slave = ModbusSlaveContext(
             di=ModbusSequentialDataBlock(0, [0] * di_size),
             co=ModbusSequentialDataBlock(0, [0] * co_size),
             hr=ModbusSequentialDataBlock(0, [0] * hr_size),
-            ir=ModbusSequentialDataBlock(0, [0] * ir_size),
+            ir=ModbusSequentialDataBlock(0, [0] * 8),   # v2: MAPA B ya no usa FC04
             zero_mode=True,
         )
         self._context = ModbusServerContext(slaves=slave, single=True)
         self._stamp = [0] * n            # sello de config por estacion (monotonico)
 
-        # sellos que no cambian
-        self._ctx_set_ir(IR_G_MARK, [MAPB_MARK, n, 0, 0, 0, 0, 0, 0,
-                                     LOGIC_VERSION, CONTRACT_VERSION])
+        # bloque global (HR 96..105) - marca y sellos iniciales
+        self._ctx_set_hr(G_MARK, [MAPB_MARK, n, 0, 0, 0, 0, 0, 0,
+                                  LOGIC_VERSION, CONTRACT_VERSION])
         # coil sirena AUTO segun default de cada estacion
         for s in range(n):
             auto = 1 if cfg["stations"][s].get("siren_auto_default", True) else 0
@@ -816,18 +815,18 @@ class PlcSimulator:
                 "read_errors": stt.rderr,
             })
 
-        # --- bloque global IR 2001..2009 (contrato Seccion 4.5); 2000 = marca ---
+        # --- bloque global HR 97..105 (contrato Seccion 4.5 v2); HR 96 = marca ---
         uptime = int(time.monotonic() - self._t0)
         up = _split32(uptime, cfg["word_order_hi_first"])
-        self._ctx_set_ir(IR_G_NSTATIONS, [
-            n,                               # 2001 nº estaciones
-            online_bits,                     # 2002 estaciones en linea (bitfield)
-            _u16(alarm_or),                  # 2003 alarma general (OR)
-            _u16(uptime & U16),              # 2004 heartbeat (~1/s)
-            up[0], up[1],                    # 2005/2006 uptime 32b (palabra alta primero)
-            0,                               # 2007 origen: 0 = SIM
-            LOGIC_VERSION,                   # 2008 version de logica
-            CONTRACT_VERSION,                # 2009 version de contrato
+        self._ctx_set_hr(G_NSTATIONS, [
+            n,                               # 97 nº estaciones
+            online_bits,                     # 98 estaciones en linea (bitfield)
+            _u16(alarm_or),                  # 99 alarma general (OR)
+            _u16(uptime & U16),              # 100 heartbeat (~1/s)
+            up[0], up[1],                    # 101/102 uptime 32b (palabra alta primero)
+            0,                               # 103 origen: 0 = SIM
+            LOGIC_VERSION,                   # 104 version de logica
+            CONTRACT_VERSION,                # 105 version de contrato
         ])
 
         with self._lock:
