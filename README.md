@@ -1,4 +1,49 @@
-# Modbus Master/Slave Web Application
+<div align="center">
+
+# modbusWEB
+
+**Herramienta web Modbus RTU/ASCII (maestro, esclavo y paneles) con un simulador del PLC Siemens LOGO! 9 por Modbus TCP.**
+
+![Python](https://img.shields.io/badge/Python-3.7%2B-3776AB?logo=python&logoColor=white) ![Flask](https://img.shields.io/badge/Flask-3-000000?logo=flask&logoColor=white) ![pymodbus](https://img.shields.io/badge/pymodbus-3.5-0A66C2) ![Modbus](https://img.shields.io/badge/Modbus-RTU%20%C2%B7%20ASCII%20%C2%B7%20TCP-0A66C2)
+
+🇪🇸 **Español** · [🇬🇧 English](README.en.md)
+
+</div>
+
+## ✨ Lo más destacado
+
+- **Maestro Modbus** con lectura (FC01–04), escritura (FC05/06) y sondeo automático de varios equipos desde el navegador.
+- **Esclavo emulado** que genera datos para probar software maestro sin hardware.
+- **Paneles configurables** y **API REST** para integrar o automatizar pruebas.
+- **PLC-SIM:** simula el PLC de la orquestación AYSAFI, sirve el Mapa B por Modbus TCP y sondea la pasarela LoRa real.
+
+## 🧩 Parte de un sistema completo
+
+Este repositorio es una pieza de la **plataforma de telemetría y control de pozos de AYSAFI**: E/S remotas por LoRa, pasarela Modbus, PLC Siemens LOGO! 9, HMI táctil y puente a la nube. Cada pieza vive en su propio repo y todas cumplen un mismo contrato de registros.
+
+```
+ Campo / Field                      Planta / Plant                         Nube / Cloud
+ ┌─────────────┐   LoRa 915 MHz   ┌───────────────┐  Modbus TCP  ┌──────────────┐
+ │ nodeIO  ×8  │ ───────────────► │ nodeIO_master │ ◄──────────► │ LOGO! 9 PLC  │
+ │ 4-20 mA, DI │                  │   (gateway)   │              │ / PLC-SIM    │
+ │ relés/relays│                  └──────┬────────┘              └──────────────┘
+ └─────────────┘                         │ Modbus TCP ──► miHMI / miHMI7
+                                         └ MQTT/TLS  ──► broker ──► SCADA / apps
+```
+
+| Repo | Rol |
+|---|---|
+| [nodeIO_Hardware](https://github.com/asdrubalfuentes/nodeIO_Hardware) | Placa electrónica (PCB) del nodo remoto |
+| [nodeIO](https://github.com/asdrubalfuentes/nodeIO) | Firmware del nodo remoto LoRa · 4 AI · 4 DI · 4 relés |
+| [nodeIO_master](https://github.com/asdrubalfuentes/nodeIO_master) | Pasarela LoRa ⇄ Modbus TCP/RTU + puente MQTT |
+| [orchetra](https://github.com/asdrubalfuentes/orchetra) | Contrato de registros, lógica del PLC y documentación del sistema |
+| [miHMI](https://github.com/asdrubalfuentes/miHMI) | HMI táctil 2,8" (ESP32 CYD, LVGL) |
+| [miHMI7](https://github.com/asdrubalfuentes/miHMI7) | HMI táctil 7" (ESP32-S3, LVGL) |
+| [modbusWEB](https://github.com/asdrubalfuentes/modbusWEB) | Herramienta web Modbus + simulador del PLC **← este repo** |
+
+---
+
+## 📘 Documentación técnica
 
 Aplicación web para controlador Modbus RTU/ASCII con modos Master (lector) y Slave (generador de datos).
 
@@ -8,7 +53,7 @@ Aplicación web para controlador Modbus RTU/ASCII con modos Master (lector) y Sl
 > pasarela LoRa (`nodeIO_master`). La web sigue en `:5000`; el simulador levanta
 > su propio servidor Modbus TCP (`:502` por defecto). Detalle en
 > [`PLC_SIM.md`](PLC_SIM.md) y contrato en
-> [`../ORCHESTRATION/REGISTER_MAP.md`](../ORCHESTRATION/REGISTER_MAP.md).
+> [`orchetra/REGISTER_MAP.md`](https://github.com/asdrubalfuentes/orchetra/blob/main/REGISTER_MAP.md).
 
 ## 🚀 Características
 
@@ -231,3 +276,17 @@ Para reportar problemas o sugerencias, verifica que:
 
 **Versión**: 1.0  
 **Última actualización**: 2024
+
+---
+
+## 👤 Autor
+
+**Asdrúbal José Fuentes** — fundador de **[AYSAFI · Ingeniería y Tecnología](https://aysafi.com)**, Coquimbo, Chile.
+
+Ingeniería de punta a punta: diseño electrónico, firmware embebido, comunicaciones industriales (Modbus, LoRa, MQTT) y software web para automatización, telemetría e IoT. Tecnología desarrollada desde regiones, con foco en soluciones eficientes y sustentables.
+
+📧 [asdrubal@aysafi.com](mailto:asdrubal@aysafi.com) · 🌐 [aysafi.com](https://aysafi.com) · 🗂️ [Más proyectos](https://github.com/asdrubalfuentes)
+
+> ¿Necesitas algo parecido para tu planta, condominio o proyecto? Escríbeme.
+
+<p align="center"><a href="https://aysafi.com"><img src="https://raw.githubusercontent.com/asdrubalfuentes/miHMI/main/assets/logos/src/LOGO%20AYSAFI%20-%20Horizontal.svg" alt="AYSAFI · Ingeniería y Tecnología" width="220"></a></p>

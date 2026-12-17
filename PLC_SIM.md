@@ -1,8 +1,10 @@
 # PLC-SIM — Simulador del PLC LOGO! 9
 
+> 🇬🇧 English version: [PLC_SIM.en.md](PLC_SIM.en.md)
+
 `plc_sim.py` simula el **PLC LOGO! 9** de la orquestación Aysafi mientras el LOGO!
 real todavía no está programado. Implementa el **MAPA B** del contrato
-[`../ORCHESTRATION/REGISTER_MAP.md`](../ORCHESTRATION/REGISTER_MAP.md)
+[`orchetra/REGISTER_MAP.md`](https://github.com/asdrubalfuentes/orchetra/blob/main/REGISTER_MAP.md)
 (`CONTRACT_VERSION = 1`).
 
 ```
